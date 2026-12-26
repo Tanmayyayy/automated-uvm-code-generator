@@ -1,4 +1,4 @@
-"""Command line: parse, check and update a config, and generate a testbench."""
+"""Command line: from a module to a config, a testbench and its results."""
 
 import argparse
 import os
@@ -7,8 +7,10 @@ from dataclasses import replace
 from pathlib import Path
 
 from uvmgen import config as cfg
+from uvmgen import run as runner
 from uvmgen.generator import render, rtl_paths
 from uvmgen.regions import RegionError, write_files
+from uvmgen.simulators import SetupError
 from uvmgen.sv_parser import ParseError, ParseResult, parse
 
 
@@ -173,10 +175,16 @@ def main(argv: list[str] | None = None) -> int:
                    help="replace files edited outside the user regions, after a .bak copy")
     p.set_defaults(run=run_generate)
 
+    p = commands.add_parser("run", help="simulate testbenches and write a report")
+    runner.add_arguments(p)
+    p.set_defaults(run=runner.run)
+
     args = parser.parse_args(argv)
     try:
-        args.run(args)
+        return args.run(args) or 0
     except (cfg.ConfigError, ParseError, RegionError, OSError) as err:
         print(f"error: {err}", file=sys.stderr)
         return 1
-    return 0
+    except SetupError as err:
+        print(f"error: {err}", file=sys.stderr)
+        return 2

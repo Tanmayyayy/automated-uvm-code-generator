@@ -10,6 +10,10 @@ xsim.covdb/
 webtalk*
 xsim*.backup.*
 
+# Results of uvmgen run
+uvm_report/
+**/sim/logs/
+
 # Python
 __pycache__/
 *.pyc
