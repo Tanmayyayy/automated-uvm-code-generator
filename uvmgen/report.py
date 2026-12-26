@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 from dataclasses import asdict
 from html import escape
 from pathlib import Path
@@ -30,6 +31,7 @@ th { background: var(--soft); }
 .verdict { font-weight: 600; }
 .score { font-size: 1.1rem; }
 code { font: .9em ui-monospace, monospace; overflow-wrap: anywhere; }
+.key { white-space: nowrap; }
 .note { opacity: .75; max-width: 60rem; }
 """ + "\n".join(f".{v} {{ color: var(--{v}); }}" for v in VERDICTS)
 
@@ -135,14 +137,17 @@ def score_line(score) -> str:
     return ", ".join([line, *extra])
 
 
-def _score_row(o, folder: Path) -> str:
+def _score_row(o, score, folder: Path) -> str:
     if o.caught_by:
-        detail = f"{', '.join(o.caught_by)}\n{o.message}"
+        # m_smoke_test is shown as smoke, the short name that --test also takes.
+        names = [re.sub(rf"^{score.design}_(\w+)_test$", r"\1", t) for t in o.caught_by]
+        every = score.every_test and len(names) == len(score.tests) > 1
+        detail = f"{'all tests' if every else ', '.join(names)}\n{o.message}"
         if o.no_effect:
             detail += f"\nMarked as having no effect ({o.no_effect}), which is wrong"
     else:
         detail = o.message or o.no_effect
-    return (f"<tr><td><code>{o.key}</code></td><td>{escape(o.file)}:{o.line}</td>"
+    return (f'<tr><td class="key"><code>{o.key}</code></td><td>{escape(o.file)}:{o.line}</td>'
             f"<td><code>{escape(o.code)}</code></td>"
             f"<td><code>{escape(o.before)}</code></td><td><code>{escape(o.after)}</code></td>"
             f'<td class="message">{escape(detail)}</td><td>{_log_link(o.log, folder)}</td></tr>')
@@ -177,8 +182,8 @@ def scores_to_html(scores: list, info: dict, folder: Path) -> str:
             if note:
                 parts.append(f'<p class="note">{escape(note)}</p>')
             parts += ['<div class="scroll"><table><tr><th>Bug</th><th>Place</th><th>Line</th>'
-                      f"<th>Original</th><th>Bug</th><th>{detail}</th><th></th></tr>",
-                      *[_score_row(o, folder) for o in group], "</table></div>"]
+                      f"<th>Original</th><th>Changed to</th><th>{detail}</th><th></th></tr>",
+                      *[_score_row(o, score, folder) for o in group], "</table></div>"]
     parts.append("</body></html>")
     return "\n".join(parts) + "\n"
 

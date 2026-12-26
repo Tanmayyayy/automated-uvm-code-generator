@@ -2,8 +2,8 @@
 
 A tool that reads a SystemVerilog module and generates a UVM testbench for it.
 
-Status: in development. The parser, the testbench templates and the automatic
-simulation runs work. Bug injection is next.
+Status: in development. The parser, the testbench templates, the automatic
+simulation runs and bug injection work. A GUI is next.
 
 ## Install
 
@@ -113,6 +113,68 @@ uvmgen run examples/alu --simulator verilator --uvm uvm-core
 Verilator has no X values, so it can't report `INCOMPLETE`. A testbench without a
 model usually fails there instead.
 
+## Inject bugs to test the testbench
+
+Passing tests don't show that a testbench would notice a mistake. These two
+commands make small mistakes in a copy of the design and count how many of them
+the tests catch:
+
+```
+uvmgen inject examples/alu/alu.yaml
+uvmgen score examples/alu
+```
+
+`inject` only reads the original files. It writes a copy of the design and its
+testbench to a `bugs` folder next to the config. All bugs are in that one copy, and
+the simulation chooses one when it starts, so the design is compiled only once:
+
+```systemverilog
+assign wr_accept = (uvmgen_bug == 5 ? (!(!(wr_en))) : (wr_en && !full));
+```
+
+| Kind of bug | Example |
+|---|---|
+| Wrong operator | `==` becomes `!=`, `<` becomes `<=`, `+` becomes `-`, `>>>` becomes `>>` |
+| Forgotten condition | `wr_en && !full` becomes `wr_en` |
+| Forgotten inversion | `~b` becomes `b` |
+| Swapped branches | `if (a)` becomes `if (!(a))`, `s ? a : b` becomes `s ? b : a` |
+| Wrong constant | `DEPTH - 1` becomes `DEPTH - 2`, `'0` becomes `'1` |
+| Missing assignment | `count <= count + 1` is removed |
+
+Only `assign` and `always` code that the design really uses is changed. Functions,
+packages, `initial` blocks and code that comes from a macro are not.
+
+`score` first runs the tests without a bug, because they have to pass. Then it runs
+them on each bug until one fails, and writes `score.html` and `score.json` to
+`uvm_report`. Bugs that no test caught come first. Each of them is one of two things:
+
+- **A gap in the testbench.** Add a test or a check.
+- **A change that makes no difference from outside**, such as a value in a branch
+  that can't be reached. No test can catch it. The tool can't decide this for you,
+  so it counts as missed until you list it in `NAME.no_effect.yaml`, next to
+  `NAME.yaml`, with a reason:
+
+  ```yaml
+  - bug: f856369e
+    reason: "The enum has 8 values and all are listed, so default is never used."
+  ```
+
+  Run `inject` again after that. The report shows these bugs with their reasons and
+  leaves them out of the score. They still run, and the tool warns if a test does
+  catch one. A mark stops working when its line of code changes.
+
+| Option of `score` | Meaning |
+|---|---|
+| `--every-test` | Run all tests on each bug, to see which test catches what |
+| `--jobs 4` | Run 4 bugs at the same time (Verilator only) |
+| `--sample 100` | Run only 100 bugs, for a large design |
+| `--bug KEY` | Run only this bug |
+| `--min-score 90` | Exit with 1 if the score is lower |
+
+`--test`, `--seeds`, `--simulator` and the other options of `run` work here too. On
+Windows, run `inject` where the packages are installed, and then
+`run_tests.bat score examples\alu` next to Vivado.
+
 ## When the RTL changes
 
 ```
@@ -144,6 +206,15 @@ on the correct designs, and catch four bugs in the FIFO and three in the ALU. On
 FIFO bug, a write to a full FIFO, is caught reliably only by the hand-written
 `sync_fifo_balance_test`: the generated random test rarely fills the FIFO.
 
+Bug injection in Verilator 5.055, with all tests and one seed:
+
+| Design | Bugs | Caught | What the numbers show |
+|---|---|---|---|
+| FIFO | 45 | 45 of 45 | The generated tests catch 44. Only the hand-written `sync_fifo_balance_test` catches the write to a full FIFO |
+| ALU | 52 | 51 of 51 | One is marked as having no effect: it changes a branch that can't be reached |
+
+The smoke tests alone catch 36 of the FIFO's bugs and 39 of the ALU's.
+
 ## Tests
 
 ```
@@ -158,5 +229,5 @@ FIFO bug, a write to a full FIFO, is caught reliably only by the hand-written
 3. Templates that generate the testbench and keep hand-written edits when it is
    generated again (done)
 4. Automated simulation runs with a report (done)
-5. Bug injection to measure how well a testbench catches design errors
+5. Bug injection to measure how well a testbench catches design errors (done)
 6. Tcl/Tk GUI

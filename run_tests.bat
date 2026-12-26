@@ -1,6 +1,8 @@
 @echo off
 rem Runs generated testbenches in the Vivado simulator and writes a report.
-rem Usage: run_tests.bat FOLDER... [options]      Help: run_tests.bat --help
+rem Usage: run_tests.bat FOLDER... [options]        Help: run_tests.bat --help
+rem        run_tests.bat score FOLDER... [options]  Help: run_tests.bat score --help
+rem The second form tests a testbench with the bugs from `uvmgen inject`.
 rem
 rem Needs no installed packages. If there is no Python 3.8 or later on the path,
 rem it uses the one that comes with Vivado.

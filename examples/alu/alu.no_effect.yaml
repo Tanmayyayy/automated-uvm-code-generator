@@ -1,0 +1,3 @@
+# Injected bugs that no test can catch. See "Inject bugs" in the README.
+- bug: f856369e
+  reason: "op has 3 bits and all 8 operations are listed in the case, so default is never used."
