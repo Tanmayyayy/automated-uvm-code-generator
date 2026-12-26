@@ -13,7 +13,10 @@ set "PY="
 py -3 -c "%CHECK%" >nul 2>nul && set "PY=py -3"
 if not defined PY python -c "%CHECK%" >nul 2>nul && set "PY=python"
 if defined PY goto run
-for /d %%v in ("%VIVADO_ROOT%\*") do for /d %%p in ("%%v\tps\win64\python-3*") do if exist "%%p\python.exe" set PY="%%p\python.exe"
+for /d %%v in ("%VIVADO_ROOT%\*") do for /d %%p in ("%%v\tps\win64\python-3*") do (
+    if exist "%%p\bin\python.exe" set PY="%%p\bin\python.exe"
+    if exist "%%p\python.exe" set PY="%%p\python.exe"
+)
 if defined PY goto run
 echo Python was not found. Install it from python.org, or set VIVADO_ROOT to the
 echo folder that holds your Vivado versions.

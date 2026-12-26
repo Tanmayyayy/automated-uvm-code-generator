@@ -6,6 +6,7 @@ Windows, and the script can be run again by hand when something goes wrong.
 
 from __future__ import annotations
 
+import contextlib
 import os
 import re
 import shutil
@@ -78,6 +79,7 @@ class Vivado:
     """xvlog, xelab and xsim, with the UVM 1.2 that comes with Vivado."""
 
     name = "vivado"
+    build_lock = contextlib.nullcontext()       # builds can run side by side
 
     def __init__(self, folder: str | None = None):
         self.settings = self._find(folder)
@@ -133,6 +135,16 @@ class Vivado:
         pass
 
 
+def _compilers() -> int:
+    """How many C++ compilers fit in memory. For UVM, each needs almost 1 GB."""
+    try:
+        text = Path("/proc/meminfo").read_text()
+        free = int(re.search(r"MemAvailable:\s+(\d+) kB", text)[1]) // 1_000_000
+    except (OSError, TypeError):
+        free = 2
+    return max(1, min(os.cpu_count() or 1, free - 1))
+
+
 class Verilator:
     """Verilator 5, with a separate copy of the UVM library.
 
@@ -140,6 +152,8 @@ class Verilator:
     """
 
     name = "verilator"
+    # A build already uses all the memory it can get, so build one at a time.
+    build_lock = threading.Lock()
 
     def __init__(self, uvm: str | None = None):
         if WINDOWS or not shutil.which("verilator"):
@@ -162,7 +176,7 @@ class Verilator:
         folder = self.folders[scripts] = self.builds / f"{module}_{len(self.folders)}"
         path = scripts / "build.sh"
         path.write_text(
-            f'verilator --binary --timing -j 0 --timescale 1ns/1ps -O0 -Wno-fatal -Wno-lint '
+            f'verilator --binary --timing -j {_compilers()} --timescale 1ns/1ps -O0 -Wno-fatal -Wno-lint '
             f'-Wno-style +define+UVM_NO_DPI "-I{self.uvm}" --top-module {module}_tb_top '
             f'--Mdir "{folder}" -o sim "{self.uvm}/uvm_pkg.sv" -I../tb '
             # Verilator reads -i in a file list differently, so skip that line.
@@ -179,8 +193,8 @@ class Verilator:
         shutil.rmtree(self.builds, ignore_errors=True)
 
 
-# To add a simulator, write a class with `name`, `version`, build(), simulate()
-# and clean(), and list it here. `auto` takes the first one that is found.
+# To add a simulator, write a class with `name`, `version`, `build_lock`,
+# build(), simulate() and clean(), and list it here. `auto` takes the first one that is found.
 SIMULATORS = {
     "vivado": lambda args: Vivado(args.vivado),
     "verilator": lambda args: Verilator(args.uvm),

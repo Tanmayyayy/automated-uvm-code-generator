@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import argparse
 import re
+import signal
 import sys
 import time
 from concurrent.futures import ThreadPoolExecutor
@@ -65,9 +66,10 @@ def run_testbench(bench: Testbench, tests: list[str], seeds: list[int], simulato
     bench.logs.mkdir(exist_ok=True)
     runs = [(test, seed) for test in tests for seed in seeds]
     log = bench.logs / "build.log"
-    show(f"{bench.name}: building")
-    script = simulator.build(bench.module, bench.logs)
-    code, seconds = processes.run(script, bench.sim, log, timeout)
+    with simulator.build_lock:
+        show(f"{bench.name}: building")
+        script = simulator.build(bench.module, bench.logs)
+        code, seconds = processes.run(script, bench.sim, log, timeout)
     if code != 0:
         verdict = TIMEOUT if code is None else ERROR
         message = ("the build took too long" if code is None else
@@ -116,6 +118,11 @@ def run(args) -> int:
     def show(text):
         print(text, flush=True)
 
+    def interrupt(*_):
+        raise KeyboardInterrupt
+
+    # Being stopped from outside has to stop the simulators too, like Ctrl+C.
+    previous = signal.signal(signal.SIGTERM, interrupt)
     started, clock = time.strftime("%Y-%m-%d %H:%M"), time.monotonic()
     pool = ThreadPoolExecutor(args.jobs)
     try:
@@ -124,7 +131,11 @@ def run(args) -> int:
         futures = [pool.submit(run_testbench, bench, tests, seeds, simulator, processes,
                                args.timeout, show) for bench, tests in plans]
         results = [result for future in futures for result in future.result()]
+    except KeyboardInterrupt:
+        print("stopped", file=sys.stderr)
+        return 130
     finally:
+        signal.signal(signal.SIGTERM, previous)
         processes.stop()
         pool.shutdown()
         simulator.clean()

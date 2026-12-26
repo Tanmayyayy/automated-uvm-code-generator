@@ -174,3 +174,16 @@ def test_runs_without_installed_packages():
 def test_every_verdict_has_a_colour():
     from uvmgen.report import STYLE
     assert all(f"--{v}:" in STYLE for v in results.VERDICTS)
+
+
+@posix
+def test_stopping_the_tool_stops_the_simulator(bench, tools, tmp_path):
+    tools(f"(sleep 3; touch '{tmp_path}/survived') & touch '{tmp_path}/started'; sleep 30")
+    tool = subprocess.Popen([sys.executable, "-m", "uvmgen.run", str(bench), "-t", "smoke",
+                             "-o", str(tmp_path / "o")], cwd=REPO)
+    while not (tmp_path / "started").exists():
+        time.sleep(0.05)
+    tool.terminate()
+    assert tool.wait(2) == 130
+    time.sleep(3.2)
+    assert not (tmp_path / "survived").exists()
