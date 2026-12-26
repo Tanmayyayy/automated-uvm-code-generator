@@ -7,6 +7,7 @@ from dataclasses import replace
 from pathlib import Path
 
 from uvmgen import config as cfg
+from uvmgen import inject as injector
 from uvmgen import run as runner
 from uvmgen.generator import render, rtl_paths
 from uvmgen.regions import RegionError, write_files
@@ -146,6 +147,24 @@ def run_generate(args) -> None:
         print(f"  {item} is not generated any more. Delete it if you don't need it")
 
 
+def run_inject(args) -> None:
+    config = _load_checked(args.config)
+    folder = args.config.parent
+    output = args.output or folder / "bugs"
+    result = injector.inject(config, args.config, args.testbench or folder / "uvm", output)
+    marked = sum(bool(b.no_effect) for b in result.bugs)
+    print(f"{output}: {len(result.bugs)} bugs in a copy of {config.module}"
+          + (f", {marked} of them marked as having no effect" if marked else ""))
+    if result.left_out:
+        print(f"  left out {result.left_out} changes that do not compile")
+    for key in result.unknown:
+        print(f"warning: {injector.no_effect_file(args.config)} lists {key}, but there is no "
+              "such bug any more. Its line has changed, so check it again", file=sys.stderr)
+    if args.list:
+        for bug in result.bugs:
+            print(f"  {bug.key}  {bug.file}:{bug.line}:{bug.column}  {bug.before}  ->  {bug.after}")
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(
         prog="uvmgen", description="Generate UVM testbenches from SystemVerilog modules.")
@@ -178,6 +197,16 @@ def main(argv: list[str] | None = None) -> int:
     p = commands.add_parser("run", help="simulate testbenches and write a report")
     runner.add_arguments(p)
     p.set_defaults(run=runner.run)
+
+    p = commands.add_parser("inject", help="put bugs into a copy of the design, "
+                                           "to test the testbench")
+    p.add_argument("config", type=Path)
+    p.add_argument("-t", "--testbench", type=Path,
+                   help="testbench folder (default: uvm, next to the config file)")
+    p.add_argument("-o", "--output", type=Path,
+                   help="folder for the copy (default: bugs, next to the config file)")
+    p.add_argument("-l", "--list", action="store_true", help="print every bug")
+    p.set_defaults(run=run_inject)
 
     args = parser.parse_args(argv)
     try:

@@ -12,7 +12,7 @@ from uvmgen.config import Config, Parameter, Port
 CLOCK_NAME = re.compile(r"\w*(clk|clock)\d*(_i|_in)?", re.IGNORECASE)
 RESET_NAME = re.compile(r"\w*(rst|reset)(?P<low>_?[nb])?(_?i|_in)?", re.IGNORECASE)
 
-# A parameter without a default is reported by _elaborate in clearer words. A
+# A parameter without a default is reported by elaborate() in clearer words. A
 # file without a timescale matters to the simulator, not to the ports.
 IGNORED_ERRORS = (pyslang.Diags.InvalidTopModule, pyslang.Diags.MissingTimeScale)
 
@@ -30,16 +30,7 @@ class ParseResult:
 
 def parse(files: list[Path], module: str | None = None) -> ParseResult:
     """Read `module` from `files`, which are listed in compile order."""
-    # The default source manager remembers files, so a second read in the same
-    # process would miss edits. A new one always reads from disk.
-    manager = pyslang.SourceManager()
-    trees = []
-    for path in files:
-        if not Path(path).is_file():
-            raise ParseError(f"{path} was not found")
-        trees.append(syntax.SyntaxTree.fromFile(str(path), manager))
-
-    body, warnings = _elaborate(trees, module)
+    _, body, warnings = elaborate(files, module)
     notes = {}
     ports = _read_ports(body, notes)
     parameters = _read_parameters(body, ports)
@@ -63,8 +54,17 @@ def _compile(trees, top: str | None = None):
     return compilation
 
 
-def _elaborate(trees, module: str | None):
-    """Return the elaborated body of the module, and any warnings."""
+def elaborate(files: list[Path], module: str | None = None):
+    """Return the source manager, the elaborated body of the module and any warnings."""
+    # The default source manager remembers files, so a second read in the same
+    # process would miss edits. A new one always reads from disk.
+    manager = pyslang.SourceManager()
+    trees = []
+    for path in files:
+        if not Path(path).is_file():
+            raise ParseError(f"{path} was not found")
+        trees.append(syntax.SyntaxTree.fromFile(str(path), manager))
+
     names = sorted(d.name for d in _compile(trees).getDefinitions()
                    if d.definitionKind == ast.DefinitionKind.Module)
     if module is None:
@@ -89,7 +89,7 @@ def _elaborate(trees, module: str | None):
     if not instances:
         raise ParseError(f"{module} has a parameter with no default value. "
                          "Give it one, so that the port widths are known")
-    return instances[0].body, warnings
+    return manager, instances[0].body, warnings
 
 
 def _check_diagnostics(compilation) -> list[str]:
@@ -114,15 +114,15 @@ def _check_diagnostics(compilation) -> list[str]:
 
 # ------------------------------------------------------------ source text
 
-def _tokens(node):
+def tokens(node):
     for child in node:
         if isinstance(child, parsing.Token):
             yield child
         elif child is not None:
-            yield from _tokens(child)
+            yield from tokens(child)
 
 
-def _source(node) -> str:
+def source_text(node) -> str:
     """The code of a syntax node on one line, without comments.
 
     Comments and spaces are not tokens: slang stores them as "trivia" on the
@@ -131,7 +131,7 @@ def _source(node) -> str:
     if node is None:
         return ""
     text = ""
-    for token in _tokens(node):
+    for token in tokens(node):
         text += (" " if text and list(token.trivia) else "") + token.rawText
     return re.sub(r"\[\s+", "[", text).strip()
 
@@ -153,10 +153,10 @@ def _read_ports(body, notes) -> list[Port]:
             raise ParseError(f"port {symbol.name}: renamed ports such as "
                              ".name(signal) are not supported yet")
 
-        type_text = _source(inner.declaredType.typeSyntax)
+        type_text = source_text(inner.declaredType.typeSyntax)
         if not type_text or type_text.startswith(("[", "signed", "unsigned")):
             type_text = f"logic {type_text}".strip()   # `input [7:0] a` is legal
-        dims = " ".join(_source(d) for d in inner.syntax.dimensions
+        dims = " ".join(source_text(d) for d in inner.syntax.dimensions
                         if not isinstance(d, parsing.Token))
         ports.append(Port(symbol.name, directions[symbol.direction], type_text, dims))
 
@@ -176,10 +176,10 @@ def _read_parameters(body, ports) -> list[Parameter]:
     for symbol in body.parameters:
         if isinstance(symbol, ast.TypeParameterSymbol):
             type_text = "type"
-            value = _source(symbol.syntax.assignment.type)
+            value = source_text(symbol.syntax.assignment.type)
         else:
-            type_text = _source(symbol.declaredType.typeSyntax)
-            value = _source(symbol.syntax.initializer.expr)
+            type_text = source_text(symbol.declaredType.typeSyntax)
+            value = source_text(symbol.syntax.initializer.expr)
         found.append(Parameter(symbol.name, value, type_text, symbol.isLocalParam))
 
     # Localparams are mostly internal. Keep only the ones that a port's type
@@ -196,10 +196,10 @@ def _read_parameters(body, ports) -> list[Parameter]:
 
 def _read_imports(body) -> list[str]:
     """Imports in the module header, and those above the module in its file."""
-    imports = [_source(member.syntax) for member in body.compilationUnit
+    imports = [source_text(member.syntax) for member in body.compilationUnit
                if isinstance(member, (ast.WildcardImportSymbol, ast.ExplicitImportSymbol))]
     for declaration in body.definition.syntax.header.imports:
-        imports += [_source(item) for item in declaration.items
+        imports += [source_text(item) for item in declaration.items
                     if not isinstance(item, parsing.Token)]
     return list(dict.fromkeys(imports))
 

@@ -14,6 +14,9 @@ xsim*.backup.*
 uvm_report/
 **/sim/logs/
 
+# Copies with bugs, from uvmgen inject
+examples/**/bugs/
+
 # Python
 __pycache__/
 *.pyc
