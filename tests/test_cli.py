@@ -97,3 +97,16 @@ def test_update_without_changes_leaves_the_file_alone(dut, tmp_path):
     config.write_text(config.read_text() + "# my comment\n")
     assert main(["update", str(config)]) == 0
     assert "# my comment" in config.read_text()
+
+
+def test_warns_when_the_reset_style_changed(dut, tmp_path, capsys):
+    config = tmp_path / "m.yaml"
+    rtl = ("module m(input logic clk, rst_n, d, output logic q);"
+           " always_ff @(posedge clk{}) q <= d; endmodule")
+    dut.write_text(rtl.format(" or negedge rst_n"))
+    main(["parse", str(dut), "-o", str(config)])
+    assert main(["check", str(config)]) == 0
+    assert capsys.readouterr().err == ""
+    dut.write_text(rtl.format(""))
+    assert main(["check", str(config)]) == 0
+    assert "looks like synchronous, active low" in capsys.readouterr().err

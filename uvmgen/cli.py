@@ -61,14 +61,26 @@ def _parse_again(config: cfg.Config, path: Path) -> ParseResult:
     return parse([path.parent / f for f in config.files], config.module)
 
 
+def _compare_reset(config: cfg.Config, rtl: cfg.Config) -> None:
+    """Warn when the RTL seems to use the same reset in another way."""
+    def describe(c):
+        return f"{'asynchronous' if c.reset_async else 'synchronous'}, active {c.reset_active}"
+
+    if config.reset and config.reset == rtl.reset and describe(config) != describe(rtl):
+        print(f"warning: the config says that {config.reset} is {describe(config)}, "
+              f"but the RTL looks like {describe(rtl)}", file=sys.stderr)
+
+
 def _load_checked(path: Path) -> cfg.Config:
     """Load a config, and stop if the RTL has changed since it was written."""
     config = cfg.load(path)
-    problems = differences(config, _parse_again(config, path).config)
+    rtl = _parse_again(config, path).config
+    problems = differences(config, rtl)
     if problems:
         raise cfg.ConfigError(f"{path} does not match the RTL:\n  "
                               + "\n  ".join(problems)
                               + f"\nRun `uvmgen update {path}` to bring in the changes")
+    _compare_reset(config, rtl)
     return config
 
 
@@ -102,6 +114,7 @@ def run_update(args) -> None:
     changes = differences(old, result.config)
     merged = merge_config(old, result.config)
     _print_warnings(result)
+    _compare_reset(merged, result.config)
     if merged == old:
         print(f"{args.config}: already matches the RTL")
         return
