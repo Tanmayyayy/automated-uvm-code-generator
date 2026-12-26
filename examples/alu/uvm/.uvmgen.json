@@ -1,0 +1,84 @@
+{
+  "sim/filelist.f": {
+    "outside": "5dae060cb63263b1",
+    "regions": {}
+  },
+  "sim/run.bat": {
+    "outside": "ab7b9c277e5f9296",
+    "regions": {}
+  },
+  "tb/alu_agent.svh": {
+    "outside": "9696b8d37911568a",
+    "regions": {}
+  },
+  "tb/alu_coverage.svh": {
+    "outside": "a66a0defa47aa561",
+    "regions": {
+      "coverpoints": "e9e8b647010d4df5"
+    }
+  },
+  "tb/alu_driver.svh": {
+    "outside": "baeb7f00b34cf9eb",
+    "regions": {
+      "idle values": "513b29cf13f53202"
+    }
+  },
+  "tb/alu_env.svh": {
+    "outside": "ce1e270316fbb106",
+    "regions": {}
+  },
+  "tb/alu_if.sv": {
+    "outside": "2efdad9e36e185ff",
+    "regions": {
+      "settings": "dd2fa40dc6d34e14",
+      "checks": "cb98b2cc6c870dfa"
+    }
+  },
+  "tb/alu_monitor.svh": {
+    "outside": "cbeed8ade9445ed3",
+    "regions": {}
+  },
+  "tb/alu_params_pkg.sv": {
+    "outside": "718ceb72af3f25d6",
+    "regions": {}
+  },
+  "tb/alu_scoreboard.svh": {
+    "outside": "f10d13246c8ac54a",
+    "regions": {
+      "model state": "b806f6658bfa9412",
+      "predict": "e3b0c44298fc1c14"
+    }
+  },
+  "tb/alu_seq_item.svh": {
+    "outside": "3936ddf475987499",
+    "regions": {
+      "constraints": "827d8dac6f85118c"
+    }
+  },
+  "tb/alu_seq_lib.svh": {
+    "outside": "c4c4752a24553a72",
+    "regions": {
+      "sequences": "b42edd7ed5ca4071"
+    }
+  },
+  "tb/alu_sequencer.svh": {
+    "outside": "8a9bf0c4899ff5be",
+    "regions": {}
+  },
+  "tb/alu_tb_pkg.sv": {
+    "outside": "a547ad3a501a5195",
+    "regions": {
+      "includes": "b35bf9c90a9f86ee"
+    }
+  },
+  "tb/alu_tb_top.sv": {
+    "outside": "152b544a9f88e680",
+    "regions": {}
+  },
+  "tb/alu_test_lib.svh": {
+    "outside": "79f35147ab654636",
+    "regions": {
+      "tests": "e3e9e6f4bcf0a367"
+    }
+  }
+}

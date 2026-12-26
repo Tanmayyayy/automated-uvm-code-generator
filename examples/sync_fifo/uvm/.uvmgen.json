@@ -1,0 +1,86 @@
+{
+  "sim/filelist.f": {
+    "outside": "b6ed23cb2f4eaef0",
+    "regions": {}
+  },
+  "sim/run.bat": {
+    "outside": "953b732c05a57703",
+    "regions": {}
+  },
+  "tb/sync_fifo_agent.svh": {
+    "outside": "37d152e7c61cb26f",
+    "regions": {}
+  },
+  "tb/sync_fifo_coverage.svh": {
+    "outside": "22cb2a765e2042a8",
+    "regions": {
+      "coverpoints": "e9e8b647010d4df5"
+    }
+  },
+  "tb/sync_fifo_driver.svh": {
+    "outside": "0efa4b5bf9b64a5e",
+    "regions": {
+      "idle values": "513b29cf13f53202"
+    }
+  },
+  "tb/sync_fifo_env.svh": {
+    "outside": "d2e4914493123c04",
+    "regions": {}
+  },
+  "tb/sync_fifo_if.sv": {
+    "outside": "c96647e710effa76",
+    "regions": {
+      "settings": "1e152be7a1187195",
+      "checks": "cb98b2cc6c870dfa"
+    }
+  },
+  "tb/sync_fifo_monitor.svh": {
+    "outside": "3dc3df27dbd0ad3d",
+    "regions": {}
+  },
+  "tb/sync_fifo_params_pkg.sv": {
+    "outside": "9dd11c3fe6089ea8",
+    "regions": {}
+  },
+  "tb/sync_fifo_scoreboard.svh": {
+    "outside": "32d7b42d66c42fc9",
+    "regions": {
+      "model state": "b806f6658bfa9412",
+      "predict": "e3b0c44298fc1c14",
+      "reset model": "e3b0c44298fc1c14",
+      "update model": "e3b0c44298fc1c14"
+    }
+  },
+  "tb/sync_fifo_seq_item.svh": {
+    "outside": "8320c71ea1bdfd18",
+    "regions": {
+      "constraints": "827d8dac6f85118c"
+    }
+  },
+  "tb/sync_fifo_seq_lib.svh": {
+    "outside": "b05b018345724a1c",
+    "regions": {
+      "sequences": "ca355ee17eeaaa1f"
+    }
+  },
+  "tb/sync_fifo_sequencer.svh": {
+    "outside": "9b0ba94ac719e3fe",
+    "regions": {}
+  },
+  "tb/sync_fifo_tb_pkg.sv": {
+    "outside": "7b2b8851a1952154",
+    "regions": {
+      "includes": "b35bf9c90a9f86ee"
+    }
+  },
+  "tb/sync_fifo_tb_top.sv": {
+    "outside": "9e787f2da6fec1c7",
+    "regions": {}
+  },
+  "tb/sync_fifo_test_lib.svh": {
+    "outside": "eee5edb7ef154c7c",
+    "regions": {
+      "tests": "5a056d5968bc6d5e"
+    }
+  }
+}
