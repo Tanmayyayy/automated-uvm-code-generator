@@ -21,6 +21,7 @@ clock:
 reset:
   port: null
   active: low
+  async: false
 
 # Change a value to test the module with other settings.
 parameters:

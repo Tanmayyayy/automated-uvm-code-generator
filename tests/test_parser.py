@@ -27,7 +27,7 @@ def test_fifo():
     assert [p.name for p in c.outputs] == ["rd_data", "full", "empty", "count"]
     assert c.ports[-1] == Port("count", "output", "logic [$clog2(DEPTH+1)-1:0]")
     assert result.notes["port count"] == "5 bits"
-    assert (c.clock, c.reset, c.reset_active) == ("clk", "rst_n", "low")
+    assert (c.clock, c.reset, c.reset_active, c.reset_async) == ("clk", "rst_n", "low", True)
     assert result.warnings == []
 
 
@@ -118,6 +118,11 @@ CLOCKED = "module m(input logic {ports}, d, output logic q); always_ff @({edges}
 def test_clock_and_reset(read, ports, edges, expected):
     c = read(CLOCKED.format(ports=ports, edges=edges)).config
     assert (c.clock, c.reset, c.reset_active) == expected
+
+
+def test_reset_outside_the_edge_list_is_synchronous(read):
+    c = read(CLOCKED.format(ports="clk, rst_n", edges="posedge clk")).config
+    assert not c.reset_async
 
 
 def test_second_clock_gives_a_warning(read):

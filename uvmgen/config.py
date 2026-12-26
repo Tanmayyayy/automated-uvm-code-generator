@@ -42,6 +42,7 @@ class Config:
     clock_period_ns: float = 10
     reset: str | None = None
     reset_active: str = "low"
+    reset_async: bool = False   # works without a clock edge
 
     @property
     def inputs(self) -> list[Port]:
@@ -105,6 +106,7 @@ def to_yaml(config: Config, notes: dict[str, str] | None = None) -> str:
         "reset:",
         f"  port: {_scalar(config.reset) if config.reset else 'null'}{note('reset')}",
         f"  active: {config.reset_active}",
+        f"  async: {str(config.reset_async).lower()}",
         "",
         "# Change a value to test the module with other settings.",
     ]
@@ -174,7 +176,7 @@ def from_yaml(text: str) -> Config:
     data = _section(data, "config", {"module", "files", "clock", "reset", "ports"},
                     {"parameters", "imports"})
     clock = _section(data["clock"], "clock", {"port", "period_ns"})
-    reset = _section(data["reset"], "reset", {"port", "active"})
+    reset = _section(data["reset"], "reset", {"port", "active"}, {"async"})
 
     parameters = []
     for n, item in enumerate(_items(data.get("parameters"), "parameters"), 1):
@@ -210,6 +212,7 @@ def from_yaml(text: str) -> Config:
         clock_period_ns=clock["period_ns"],
         reset=port_name(reset["port"], "reset port"),
         reset_active=reset["active"],
+        reset_async=reset.get("async", False),
         parameters=parameters,
         ports=ports)
     _check(config)
@@ -240,6 +243,8 @@ def _check(config: Config) -> None:
         raise ConfigError("clock: period_ns must be a number above 0")
     if config.reset_active not in ("low", "high"):
         raise ConfigError("reset: active must be low or high")
+    if not isinstance(config.reset_async, bool):
+        raise ConfigError("reset: async must be true or false")
 
 
 def load(path: str | Path) -> Config:

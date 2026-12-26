@@ -19,6 +19,7 @@ clock:
 reset:
   port: rst_n  # the RTL uses negedge rst_n
   active: low
+  async: true
 
 # Change a value to test the module with other settings.
 parameters:

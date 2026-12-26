@@ -260,6 +260,7 @@ def _find_clock_and_reset(body, config: Config, notes, warnings) -> None:
         notes["reset"] = _evidence(config.reset, edges)
         if config.reset in edges:
             low = edges[config.reset] == ast.EdgeKind.NegEdge
+            config.reset_async = config.reset not in alone
         else:
             low = bool(RESET_NAME.fullmatch(config.reset)["low"])
         config.reset_active = "low" if low else "high"
