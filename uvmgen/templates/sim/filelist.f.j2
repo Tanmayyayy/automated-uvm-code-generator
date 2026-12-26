@@ -1,0 +1,12 @@
+-i ../tb
+<% for file in rtl_files %>
+<% if " " in file %>
+"<< file >>"
+<% else %>
+<< file >>
+<% endif %>
+<% endfor %>
+../tb/<< module >>_params_pkg.sv
+../tb/<< module >>_if.sv
+../tb/<< module >>_tb_pkg.sv
+../tb/<< module >>_tb_top.sv
