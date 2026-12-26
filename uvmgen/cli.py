@@ -9,6 +9,7 @@ from pathlib import Path
 from uvmgen import config as cfg
 from uvmgen import inject as injector
 from uvmgen import run as runner
+from uvmgen import score as scorer
 from uvmgen.generator import render, rtl_paths
 from uvmgen.regions import RegionError, write_files
 from uvmgen.simulators import SetupError
@@ -207,6 +208,10 @@ def main(argv: list[str] | None = None) -> int:
                    help="folder for the copy (default: bugs, next to the config file)")
     p.add_argument("-l", "--list", action="store_true", help="print every bug")
     p.set_defaults(run=run_inject)
+
+    p = commands.add_parser("score", help="count how many injected bugs the tests catch")
+    scorer.add_arguments(p)
+    p.set_defaults(run=scorer.run)
 
     args = parser.parse_args(argv)
     try:

@@ -80,6 +80,7 @@ class Vivado:
 
     name = "vivado"
     build_lock = contextlib.nullcontext()       # builds can run side by side
+    parallel_tests = False                      # tests of one build share files
 
     def __init__(self, folder: str | None = None):
         self.settings = self._find(folder)
@@ -128,9 +129,10 @@ class Vivado:
             "xvlog -sv -L uvm -f filelist.f",
             f"xelab {module}_tb_top -L uvm -timescale 1ns/1ps -s {module}_sim"])
 
-    def simulate(self, module: str, test: str, seed: int, scripts: Path) -> Path:
-        return self._script(scripts / f"{test}_{seed}", [
-            f'xsim {module}_sim -R -testplusarg "UVM_TESTNAME={test}" -sv_seed {seed}'])
+    def simulate(self, module: str, test: str, seed: int, script: Path, bug: int = 0) -> Path:
+        chosen = f' -testplusarg "UVMGEN_BUG={bug}"' if bug else ""
+        return self._script(script, [
+            f'xsim {module}_sim -R -testplusarg "UVM_TESTNAME={test}"{chosen} -sv_seed {seed}'])
 
     def clean(self) -> None:
         pass
@@ -155,6 +157,7 @@ class Verilator:
     name = "verilator"
     # A build already uses all the memory it can get, so build one at a time.
     build_lock = threading.Lock()
+    parallel_tests = True
 
     def __init__(self, uvm: str | None = None):
         if WINDOWS or not shutil.which("verilator"):
@@ -184,10 +187,11 @@ class Verilator:
             f"$(grep -v '^-i ' filelist.f)\n")
         return path
 
-    def simulate(self, module: str, test: str, seed: int, scripts: Path) -> Path:
-        path = scripts / f"{test}_{seed}.sh"
-        path.write_text(f'"{self.folders[scripts]}/sim" +verilator+seed+{seed} '
-                        f"+UVM_TESTNAME={test}\n")
+    def simulate(self, module: str, test: str, seed: int, script: Path, bug: int = 0) -> Path:
+        path = script.with_suffix(".sh")
+        chosen = f" +UVMGEN_BUG={bug}" if bug else ""
+        path.write_text(f'"{self.folders[script.parent]}/sim" +verilator+seed+{seed} '
+                        f"+UVM_TESTNAME={test}{chosen}\n")
         return path
 
     def clean(self) -> None:
@@ -195,7 +199,8 @@ class Verilator:
 
 
 # To add a simulator, write a class with `name`, `version`, `build_lock`,
-# build(), simulate() and clean(), and list it here. `auto` takes the first one that is found.
+# `parallel_tests`, build(), simulate() and clean(), and list it here. `auto`
+# takes the first one that is found.
 SIMULATORS = {
     "vivado": lambda args: Vivado(args.vivado),
     "verilator": lambda args: Verilator(args.uvm),

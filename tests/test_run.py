@@ -177,11 +177,12 @@ def test_windows_script(tmp_path, monkeypatch):
     settings.parent.mkdir()
     settings.write_text("")
     monkeypatch.setattr(simulators, "WINDOWS", True)
-    script = simulators.Vivado(str(settings.parent)).simulate("m", "m_smoke_test", 7, tmp_path)
+    script = simulators.Vivado(str(settings.parent)).simulate("m", "m_smoke_test", 7, tmp_path / "m_smoke_test_7", 3)
     assert script.name == "m_smoke_test_7.bat"
     assert script.read_bytes().decode().split("\r\n") == [
         "@echo off", f'call "{settings}"',
-        'call xsim m_sim -R -testplusarg "UVM_TESTNAME=m_smoke_test" -sv_seed 7',
+        'call xsim m_sim -R -testplusarg "UVM_TESTNAME=m_smoke_test" '
+        '-testplusarg "UVMGEN_BUG=3" -sv_seed 7',
         "if errorlevel 1 exit /b 1", "exit /b 0", ""]
 
 

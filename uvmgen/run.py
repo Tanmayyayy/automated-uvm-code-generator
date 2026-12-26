@@ -1,7 +1,8 @@
 """Compiles testbenches, runs their tests and writes a report.
 
 Works as `uvmgen run`, and as `python -m uvmgen.run` where the packages for the
-parser and the templates are not installed.
+parser and the templates are not installed. Put `score` first to test a
+testbench with the bugs that `uvmgen inject` made.
 """
 
 from __future__ import annotations
@@ -12,6 +13,8 @@ import signal
 import sys
 import time
 from concurrent.futures import ThreadPoolExecutor
+from contextlib import contextmanager
+from dataclasses import replace
 from pathlib import Path
 
 from uvmgen import report, simulators
@@ -60,32 +63,45 @@ def _read(path: Path) -> str:
     return path.read_text(encoding="utf-8", errors="replace")
 
 
-def run_testbench(bench: Testbench, tests: list[str], seeds: list[int], simulator,
-                  processes, timeout: float, show) -> list[Result]:
-    """Build once, then run every test with every seed."""
+def build(bench: Testbench, simulator, processes, timeout: float, show) -> Result | None:
+    """Compile a testbench. Returns None if it worked, or what went wrong."""
     bench.logs.mkdir(exist_ok=True)
-    runs = [(test, seed) for test in tests for seed in seeds]
     log = bench.logs / "build.log"
     with simulator.build_lock:
         show(f"{bench.name}: building")
         script = simulator.build(bench.module, bench.logs)
         code, seconds = processes.run(script, bench.sim, log, timeout)
-    if code != 0:
-        verdict = TIMEOUT if code is None else ERROR
-        message = ("the build took too long" if code is None else
-                   "did not compile\n" + (tool_errors(_read(log)) or f"exit code {code}"))
-        show(f"{bench.name}: {verdict}, {message}")
-        return [Result(bench.name, test, seed, verdict, message, seconds=seconds, log=str(log))
-                for test, seed in runs]
+    if code == 0:
+        return None
+    verdict = TIMEOUT if code is None else ERROR
+    message = ("the build took too long" if code is None else
+               "did not compile\n" + (tool_errors(_read(log)) or f"exit code {code}"))
+    show(f"{bench.name}: {verdict}, {message}")
+    return Result(bench.name, "", 0, verdict, message, seconds=seconds, log=str(log))
+
+
+def simulate(bench: Testbench, test: str, seed: int, simulator, processes,
+             timeout: float, bug: int = 0) -> Result:
+    """Run one test of a testbench that is already built."""
+    name = f"{test}_{seed}" + (f"_bug{bug}" if bug else "")
+    log = bench.logs / f"{name}.log"
+    script = simulator.simulate(bench.module, test, seed, bench.logs / name, bug)
+    code, seconds = processes.run(script, bench.sim, log, timeout)
+    return Result(bench.name, test, seed, seconds=round(seconds, 1), log=str(log),
+                  **read_log(_read(log), code))
+
+
+def run_testbench(bench: Testbench, tests: list[str], seeds: list[int], simulator,
+                  processes, timeout: float, show) -> list[Result]:
+    """Build once, then run every test with every seed."""
+    runs = [(test, seed) for test in tests for seed in seeds]
+    failure = build(bench, simulator, processes, timeout, show)
+    if failure:
+        return [replace(failure, test=test, seed=seed) for test, seed in runs]
 
     results = []
     for test, seed in runs:
-        log = bench.logs / f"{test}_{seed}.log"
-        script = simulator.simulate(bench.module, test, seed, bench.logs)
-        code, seconds = processes.run(script, bench.sim, log, timeout)
-        seconds = round(seconds, 1)
-        result = Result(bench.name, test, seed, seconds=seconds, log=str(log),
-                        **read_log(_read(log), code))
+        result = simulate(bench, test, seed, simulator, processes, timeout)
         results.append(result)
         coverage = "" if result.coverage is None else f", coverage {result.coverage:.1f}%"
         problem = f", {result.message}" if result.message else ""
@@ -103,6 +119,31 @@ def exit_code(results: list[Result]) -> int:
     return 0 if verdicts == {PASSED} else 1
 
 
+def show(text: str) -> None:
+    print(text, flush=True)
+
+
+@contextmanager
+def session(args, jobs: int):
+    """A simulator, and a guarantee that nothing keeps running afterwards."""
+    simulator = simulators.choose(args)
+    processes = simulators.Processes()
+
+    def interrupt(*_):
+        raise KeyboardInterrupt
+
+    # Being stopped from outside has to stop the simulators too, like Ctrl+C.
+    previous = signal.signal(signal.SIGTERM, interrupt)
+    pool = ThreadPoolExecutor(jobs)
+    try:
+        yield simulator, processes, pool
+    finally:
+        signal.signal(signal.SIGTERM, previous)
+        processes.stop()
+        pool.shutdown()
+        simulator.clean()
+
+
 def run(args) -> int:
     benches = [Testbench(folder) for folder in args.folders]
     if len({b.folder for b in benches}) != len(benches):
@@ -112,33 +153,17 @@ def run(args) -> int:
         if not tests:
             raise simulators.SetupError(f"{bench.name} has no tests")
     seeds = list(range(args.seed, args.seed + args.seeds))
-    simulator = simulators.choose(args)
-    processes = simulators.Processes()
-
-    def show(text):
-        print(text, flush=True)
-
-    def interrupt(*_):
-        raise KeyboardInterrupt
-
-    # Being stopped from outside has to stop the simulators too, like Ctrl+C.
-    previous = signal.signal(signal.SIGTERM, interrupt)
     started, clock = time.strftime("%Y-%m-%d %H:%M"), time.monotonic()
-    pool = ThreadPoolExecutor(args.jobs)
     try:
-        # Tests of one testbench share its build folder, so only whole
-        # testbenches run side by side.
-        futures = [pool.submit(run_testbench, bench, tests, seeds, simulator, processes,
-                               args.timeout, show) for bench, tests in plans]
-        results = [result for future in futures for result in future.result()]
+        with session(args, args.jobs) as (simulator, processes, pool):
+            # Tests of one testbench share its build folder, so only whole
+            # testbenches run side by side.
+            futures = [pool.submit(run_testbench, bench, tests, seeds, simulator, processes,
+                                   args.timeout, show) for bench, tests in plans]
+            results = [result for future in futures for result in future.result()]
     except KeyboardInterrupt:
         print("stopped", file=sys.stderr)
         return 130
-    finally:
-        signal.signal(signal.SIGTERM, previous)
-        processes.stop()
-        pool.shutdown()
-        simulator.clean()
 
     info = {"simulator": f"{simulator.name} {simulator.version}".strip(), "started": started,
             "seconds": round(time.monotonic() - clock, 1)}
@@ -147,24 +172,20 @@ def run(args) -> int:
     return exit_code(results)
 
 
-def _positive(text: str) -> int:
+def positive(text: str) -> int:
     value = int(text)
     if value < 1:
         raise argparse.ArgumentTypeError("must be 1 or more")
     return value
 
 
-def add_arguments(parser: argparse.ArgumentParser) -> None:
-    parser.add_argument("folders", nargs="+", type=Path,
-                        help="generated testbench folders, or the design folders above them")
+def add_simulator_arguments(parser: argparse.ArgumentParser) -> None:
     parser.add_argument("-t", "--test", action="append",
                         help="run only this test, such as smoke (can be repeated)")
     parser.add_argument("--seed", type=int, default=1, help="first random seed (default: 1)")
-    parser.add_argument("--seeds", type=_positive, default=1, metavar="N",
+    parser.add_argument("--seeds", type=positive, default=1, metavar="N",
                         help="run each test with N seeds")
-    parser.add_argument("-j", "--jobs", type=_positive, default=1, metavar="N",
-                        help="testbenches to run at the same time (default: 1)")
-    parser.add_argument("--timeout", type=_positive, default=900, metavar="SECONDS",
+    parser.add_argument("--timeout", type=positive, default=900, metavar="SECONDS",
                         help="limit for each build and each test (default: 900)")
     parser.add_argument("-o", "--output", type=Path, default=Path("uvm_report"),
                         help="folder for the report (default: uvm_report)")
@@ -173,13 +194,25 @@ def add_arguments(parser: argparse.ArgumentParser) -> None:
     parser.add_argument("--uvm", metavar="FOLDER", help="UVM source, for Verilator")
 
 
+def add_arguments(parser: argparse.ArgumentParser) -> None:
+    parser.add_argument("folders", nargs="+", type=Path,
+                        help="generated testbench folders, or the design folders above them")
+    parser.add_argument("-j", "--jobs", type=positive, default=1, metavar="N",
+                        help="testbenches to run at the same time (default: 1)")
+    add_simulator_arguments(parser)
+
+
 def main(argv: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(prog="python -m uvmgen.run", description=__doc__,
+    from uvmgen import score               # it uses this module
+
+    argv = sys.argv[1:] if argv is None else argv
+    command = score if argv[:1] == ["score"] else sys.modules[__name__]
+    parser = argparse.ArgumentParser(prog="python -m uvmgen.run", description=command.__doc__,
                                      formatter_class=argparse.RawDescriptionHelpFormatter)
-    add_arguments(parser)
-    args = parser.parse_args(argv)
+    command.add_arguments(parser)
+    args = parser.parse_args(argv[1:] if command is score else argv)
     try:
-        return run(args)
+        return command.run(args)
     except (simulators.SetupError, OSError) as err:
         print(f"error: {err}", file=sys.stderr)
         return 2
