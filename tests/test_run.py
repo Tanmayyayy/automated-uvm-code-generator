@@ -9,7 +9,7 @@ from pathlib import Path
 
 import pytest
 
-from uvmgen import results, run
+from uvmgen import results, run, simulators
 from uvmgen.results import read_log
 
 REPO = Path(__file__).parent.parent
@@ -169,6 +169,20 @@ def test_runs_without_installed_packages():
     done = subprocess.run([sys.executable, "-S", "-c", code], cwd=REPO,
                           stdout=subprocess.PIPE, universal_newlines=True)
     assert done.stdout.strip() == "[]"
+
+
+def test_windows_script(tmp_path, monkeypatch):
+    """Runs on Linux too, so that every Python version covers this part."""
+    settings = tmp_path / "2024.1/settings64.bat"
+    settings.parent.mkdir()
+    settings.write_text("")
+    monkeypatch.setattr(simulators, "WINDOWS", True)
+    script = simulators.Vivado(str(settings.parent)).simulate("m", "m_smoke_test", 7, tmp_path)
+    assert script.name == "m_smoke_test_7.bat"
+    assert script.read_bytes().decode().split("\r\n") == [
+        "@echo off", f'call "{settings}"',
+        'call xsim m_sim -R -testplusarg "UVM_TESTNAME=m_smoke_test" -sv_seed 7',
+        "if errorlevel 1 exit /b 1", "exit /b 0", ""]
 
 
 def test_every_verdict_has_a_colour():

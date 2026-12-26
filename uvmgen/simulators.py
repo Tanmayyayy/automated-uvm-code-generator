@@ -115,7 +115,8 @@ class Vivado:
                 lines += [f"call {command}", "if errorlevel 1 exit /b 1"]
             lines.append("exit /b 0")
             path = path.with_suffix(".bat")
-            path.write_text("\r\n".join(lines) + "\r\n", newline="")
+            # write_text() has no `newline` option before Python 3.10.
+            path.write_bytes(("\r\n".join(lines) + "\r\n").encode())
         else:
             lines = [f'source "{self.settings}"'] if self.settings else []
             path = path.with_suffix(".sh")
