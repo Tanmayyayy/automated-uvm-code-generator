@@ -2,8 +2,10 @@
 
 A tool that reads a SystemVerilog module and generates a UVM testbench for it.
 
-Status: in development. The parser, the testbench templates, the automatic
-simulation runs and bug injection work. A GUI is next.
+It runs the tests in Vivado or Verilator, puts bugs into a copy of the design to
+measure how well the tests catch them, and has a GUI for all of this.
+
+![Scoring a testbench with injected bugs](docs/gui-bugs.png)
 
 ## Install
 
@@ -13,6 +15,28 @@ Needs Python 3.10 or later.
 python -m venv .venv
 .venv/bin/pip install -e ".[dev]"      # Windows: .venv\Scripts\pip
 ```
+
+## Use the GUI
+
+```
+uvmgen gui
+```
+
+The tabs follow the normal order: read the RTL and check the config, generate the
+testbench, run the tests, and score them with injected bugs. The window stays usable
+during a run, and Stop also stops the simulator. The log shows every command that
+the GUI runs, so each step can be repeated in a terminal.
+
+![Running the tests of the FIFO](docs/gui-tests.png)
+
+The GUI is a Tcl/Tk script, `uvmgen/gui.tcl`, and needs this:
+
+- **Windows:** start `gui.bat`. Python from python.org includes Tcl/Tk. Running and
+  scoring need nothing else. For the other steps, the window offers to install the
+  three Python packages if they are missing, which needs Python 3.10 or later.
+- **Linux:** `sudo apt install tk`, or the same package of another distribution.
+
+The rest of this page shows the same steps as commands.
 
 ## Read a module
 
@@ -35,7 +59,8 @@ ports:
 ```
 
 The clock and the reset are guesses, so check them and edit the file if they
-are wrong. Then check the file against the RTL, now or after the RTL changes:
+are wrong. `uvmgen set` changes one setting, such as `--period 5` or `--param DEPTH=8`.
+Then check the file against the RTL, now or after the RTL changes:
 
 ```
 uvmgen check sync_fifo.yaml
@@ -75,7 +100,7 @@ expected.full = (model_q.size() == DEPTH);
 ## Run the tests and get a report
 
 ```
-uvmgen run examples/sync_fifo examples/alu
+uvmgen run examples/sync_fifo/uvm examples/alu/uvm
 ```
 
 This compiles each testbench once, runs all its tests, and writes `report.html`
@@ -100,7 +125,7 @@ functional coverage, the first error and a link to the log.
 `run_tests.bat` does the same as `uvmgen run` and needs no installed packages:
 
 ```
-run_tests.bat examples\sync_fifo examples\alu
+run_tests.bat examples\sync_fifo\uvm examples\alu\uvm
 ```
 
 **Verilator** needs version 5.055 or a similar recent one, and the UVM source:
@@ -159,6 +184,7 @@ them on each bug until one fails, and writes `score.html` and `score.json` to
     reason: "The enum has 8 values and all are listed, so default is never used."
   ```
 
+  `uvmgen mark examples/alu/alu.yaml f856369e --reason "..."` writes such an entry.
   Run `inject` again after that. The report shows these bugs with their reasons and
   leaves them out of the score. They still run, and the tool warns if a test does
   catch one. A mark stops working when its line of code changes.
@@ -206,20 +232,26 @@ on the correct designs, and catch four bugs in the FIFO and three in the ALU. On
 FIFO bug, a write to a full FIFO, is caught reliably only by the hand-written
 `sync_fifo_balance_test`: the generated random test rarely fills the FIFO.
 
-Bug injection in Verilator 5.055, with all tests and one seed:
+Bug injection with all tests and one seed, with the same scores in Vivado 2024.1 and
+Verilator 5.055:
 
-| Design | Bugs | Caught | What the numbers show |
+| Design | Bugs | Caught | Marked as having no effect |
 |---|---|---|---|
-| FIFO | 45 | 45 of 45 | The generated tests catch 44. Only the hand-written `sync_fifo_balance_test` catches the write to a full FIFO |
-| ALU | 52 | 51 of 51 | One is marked as having no effect: it changes a branch that can't be reached |
+| FIFO | 45 | 45 of 45 | 0 |
+| ALU | 52 | 51 of 51 | 1, in a branch that can't be reached |
 
-The smoke tests alone catch 36 of the FIFO's bugs and 39 of the ALU's.
+A write to a full FIFO is the hardest one. In Verilator only the hand-written
+`sync_fifo_balance_test` catches it. In Vivado the random test does too, but late and
+only because its traffic happens to fill the FIFO. The smoke tests alone catch 36 to
+44 bugs, depending on the design and the simulator.
 
 ## Tests
 
 ```
 .venv/bin/pytest
 ```
+
+The tests that open the GUI need a display, and are skipped without one.
 
 ## Plan
 
@@ -230,4 +262,4 @@ The smoke tests alone catch 36 of the FIFO's bugs and 39 of the ALU's.
    generated again (done)
 4. Automated simulation runs with a report (done)
 5. Bug injection to measure how well a testbench catches design errors (done)
-6. Tcl/Tk GUI
+6. Tcl/Tk GUI (done)
