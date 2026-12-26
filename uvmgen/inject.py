@@ -388,6 +388,22 @@ def read_no_effect(path: Path) -> dict[str, str]:
     return reasons
 
 
+def mark_no_effect(config_path: Path, key: str, reason: str) -> Path:
+    """Add a bug to the changes that a person has marked as harmless."""
+    path = no_effect_file(config_path)
+    if key in read_no_effect(path):
+        raise ConfigError(f"{path} already lists {key}")
+    if not reason.strip():
+        raise ConfigError("give the reason why no test can see this change")
+    text = path.read_text(encoding="utf-8") if path.is_file() else \
+        "# Injected bugs that no test can catch.\n"
+    if not text.endswith("\n"):
+        text += "\n"
+    entry = f"- bug: {json.dumps(key)}\n  reason: {json.dumps(reason.strip(), ensure_ascii=False)}\n"
+    path.write_text(text + entry, encoding="utf-8", newline="\n")
+    return path
+
+
 # ------------------------------------------------------------ writing the folder
 
 def _relative(path: Path, folder: Path) -> str:

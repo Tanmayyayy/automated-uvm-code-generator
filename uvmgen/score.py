@@ -17,7 +17,7 @@ from pathlib import Path
 
 from uvmgen import report
 from uvmgen import run as runner
-from uvmgen.results import FAILED, PASSED, TIMEOUT
+from uvmgen.results import FAILED, PASSED, TIMEOUT, event
 from uvmgen.simulators import SetupError
 
 CAUGHT = "caught"
@@ -164,6 +164,9 @@ def score_design(bugs: Bugs, chosen: list[dict], tests: list[str], args, simulat
     for number, future in enumerate(futures, 1):
         o = future.result()
         score.outcomes.append(o)
+        if args.events:
+            event("bug", o.key, f"{o.file}:{o.line}", o.before, o.after, o.status,
+                  " ".join(o.caught_by), o.message or o.no_effect, o.log)
         by = f" by {', '.join(o.caught_by)}" if o.caught_by else ""
         show(f"{bench.name}: {number}/{len(chosen)} {o.key} {o.file}:{o.line} {o.status}{by}")
         if o.status == CAUGHT and o.no_effect:
@@ -194,6 +197,8 @@ def run(args) -> int:
                   "Run `uvmgen inject` again for a correct score", file=sys.stderr)
         plans.append((design, chosen, tests))
 
+    if args.events:
+        event("plan", sum(len(chosen) for _, chosen, _ in plans))
     started, clock = time.strftime("%Y-%m-%d %H:%M"), time.monotonic()
     try:
         with runner.session(args, args.jobs) as (simulator, processes, pool):
@@ -213,6 +218,9 @@ def run(args) -> int:
     for score in scores:
         print(report.score_line(score))
     print(f"Report: {page}")
+    if args.events:
+        event("summary", "; ".join(report.score_line(s) for s in scores))
+        event("report", page)
     if any(s.problem for s in scores):
         return 1
     return 1 if any(s.percent < args.min_score for s in scores) else 0

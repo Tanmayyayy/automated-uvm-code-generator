@@ -12,6 +12,7 @@ from uvmgen import run as runner
 from uvmgen import score as scorer
 from uvmgen.generator import render, rtl_paths
 from uvmgen.regions import RegionError, write_files
+from uvmgen.results import event
 from uvmgen.simulators import SetupError
 from uvmgen.sv_parser import ParseError, ParseResult, parse
 
@@ -112,6 +113,12 @@ def merge_config(old: cfg.Config, rtl: cfg.Config) -> cfg.Config:
     return merged
 
 
+def _notes(config: cfg.Config, result: ParseResult) -> dict[str, str]:
+    """The parser's comments. Those on clock and reset only fit its own guess."""
+    return {k: v for k, v in result.notes.items()
+            if k not in ("clock", "reset") or getattr(config, k) == getattr(result.config, k)}
+
+
 def run_update(args) -> None:
     old = cfg.load(args.config)
     result = _parse_again(old, args.config)
@@ -122,10 +129,7 @@ def run_update(args) -> None:
     if merged == old:
         print(f"{args.config}: already matches the RTL")
         return
-    # The notes on the clock and the reset describe the parser's own guess.
-    notes = {k: v for k, v in result.notes.items()
-             if k not in ("clock", "reset") or getattr(merged, k) == getattr(result.config, k)}
-    args.config.write_text(cfg.to_yaml(merged, notes), encoding="utf-8", newline="\n")
+    args.config.write_text(cfg.to_yaml(merged, _notes(merged, result)), encoding="utf-8", newline="\n")
     print(f"{args.config}: updated")
     for change in changes:
         print(f"  {change}")
@@ -133,6 +137,52 @@ def run_update(args) -> None:
         before, after = getattr(old, role), getattr(merged, role)
         if before != after:
             print(f"  {role} was {before or 'none'}, now {after or 'none'}")
+
+
+def run_show(args) -> None:
+    """One line per setting, with tabs, so that another program can read it easily."""
+    c = cfg.load(args.config)
+    lines = [("module", c.module), *(("file", f) for f in c.files),
+             ("clock", c.clock or "", c.clock_period_ns),
+             ("reset", c.reset or "", c.reset_active, str(c.reset_async).lower()),
+             *(("parameter", p.name, p.type, p.value, str(p.local).lower())
+               for p in c.parameters),
+             *(("port", p.name, p.direction, p.type, p.dims) for p in c.ports)]
+    for line in lines:
+        print("\t".join(" ".join(str(item).split()) for item in line))
+
+
+def run_set(args) -> None:
+    config = cfg.load(args.config)
+    result = _parse_again(config, args.config)
+    if args.clock is not None:
+        config.clock = None if args.clock == "none" else args.clock
+    if args.reset is not None:
+        config.reset = None if args.reset == "none" else args.reset
+    if args.period is not None:
+        config.clock_period_ns = int(args.period) if args.period.is_integer() else args.period
+    if args.reset_active is not None:
+        config.reset_active = args.reset_active
+    if args.reset_async is not None:
+        config.reset_async = args.reset_async == "true"
+    known = {p.name: p for p in config.parameters if not p.local}
+    for text in args.param or []:
+        name, equals, value = text.partition("=")
+        name = name.strip()
+        if not equals or name not in known:
+            raise cfg.ConfigError(f"--param {text}: expected NAME=VALUE with one of: "
+                                  f"{', '.join(known) or 'no parameters'}")
+        known[name].value = value.strip()
+    text = cfg.to_yaml(config, _notes(config, result))
+    cfg.from_yaml(text)                 # stops if the new settings don't fit together
+    args.config.write_text(text, encoding="utf-8", newline="\n")
+    print(f"{args.config}: saved")
+    _compare_reset(config, result.config)
+
+
+def run_mark(args) -> None:
+    path = injector.mark_no_effect(args.config, args.bug, args.reason)
+    print(f"{path}: added {args.bug}. Run inject again to use it")
 
 
 def run_generate(args) -> None:
@@ -161,6 +211,10 @@ def run_inject(args) -> None:
     for key in result.unknown:
         print(f"warning: {injector.no_effect_file(args.config)} lists {key}, but there is no "
               "such bug any more. Its line has changed, so check it again", file=sys.stderr)
+    if args.events:
+        for bug in result.bugs:
+            event("bug", bug.key, f"{bug.file}:{bug.line}", bug.before, bug.after, "", "",
+                  bug.no_effect, "")
     if args.list:
         for bug in result.bugs:
             print(f"  {bug.key}  {bug.file}:{bug.line}:{bug.column}  {bug.before}  ->  {bug.after}")
@@ -187,6 +241,22 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("config", type=Path)
     p.set_defaults(run=run_update)
 
+    p = commands.add_parser("show", help="print the settings in a config file, "
+                                         "for other programs")
+    p.add_argument("config", type=Path)
+    p.set_defaults(run=run_show)
+
+    p = commands.add_parser("set", help="change settings in a config file")
+    p.add_argument("config", type=Path)
+    p.add_argument("--clock", metavar="PORT", help="clock input, or none")
+    p.add_argument("--period", type=float, metavar="NS", help="clock period")
+    p.add_argument("--reset", metavar="PORT", help="reset input, or none")
+    p.add_argument("--reset-active", choices=["low", "high"])
+    p.add_argument("--reset-async", choices=["true", "false"])
+    p.add_argument("--param", action="append", metavar="NAME=VALUE",
+                   help="value of a parameter (can be repeated)")
+    p.set_defaults(run=run_set)
+
     p = commands.add_parser("generate", help="write the testbench, keeping your code in it")
     p.add_argument("config", type=Path)
     p.add_argument("-o", "--output", type=Path,
@@ -207,7 +277,15 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("-o", "--output", type=Path,
                    help="folder for the copy (default: bugs, next to the config file)")
     p.add_argument("-l", "--list", action="store_true", help="print every bug")
+    p.add_argument("--events", action="store_true",
+                   help="also print every bug as a line that the GUI reads")
     p.set_defaults(run=run_inject)
+
+    p = commands.add_parser("mark", help="mark an injected bug as having no effect")
+    p.add_argument("config", type=Path)
+    p.add_argument("bug", help="the bug's key, such as 1a2b3c4d")
+    p.add_argument("--reason", required=True, help="why no test can see it")
+    p.set_defaults(run=run_mark)
 
     p = commands.add_parser("score", help="count how many injected bugs the tests catch")
     scorer.add_arguments(p)

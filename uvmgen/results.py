@@ -25,6 +25,12 @@ UVM_MESSAGE = re.compile(
 TOOL_ERROR = re.compile(r"^(?:ERROR: |FATAL_ERROR: |%Error)(.*)", re.MULTILINE)
 
 
+def event(kind: str, *fields) -> None:
+    """Print one line for the GUI: @kind and the fields, with tabs between them."""
+    cells = [re.sub(r"[\t\r\n]+", " ", str(f)) for f in fields]
+    print("\t".join([f"@{kind}", *cells]), flush=True)
+
+
 @dataclass
 class Result:
     testbench: str

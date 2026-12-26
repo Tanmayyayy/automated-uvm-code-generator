@@ -18,7 +18,7 @@ from dataclasses import replace
 from pathlib import Path
 
 from uvmgen import report, simulators
-from uvmgen.results import ERROR, FAILED, INCOMPLETE, PASSED, TIMEOUT, Result, read_log, tool_errors
+from uvmgen.results import ERROR, FAILED, INCOMPLETE, PASSED, TIMEOUT, Result, event, read_log, tool_errors
 
 TEST_CLASS = re.compile(r"^\s*class\s+(\w+_test)\s+extends\b", re.MULTILINE)
 
@@ -92,17 +92,26 @@ def simulate(bench: Testbench, test: str, seed: int, simulator, processes,
 
 
 def run_testbench(bench: Testbench, tests: list[str], seeds: list[int], simulator,
-                  processes, timeout: float, show) -> list[Result]:
+                  processes, timeout: float, show, events: bool = False) -> list[Result]:
     """Build once, then run every test with every seed."""
+    def publish(r):
+        if events:
+            event("result", r.testbench, r.test, r.seed, r.verdict,
+                  "" if r.coverage is None else f"{r.coverage:.1f}%", r.message, r.log)
+
     runs = [(test, seed) for test in tests for seed in seeds]
     failure = build(bench, simulator, processes, timeout, show)
     if failure:
-        return [replace(failure, test=test, seed=seed) for test, seed in runs]
+        results = [replace(failure, test=test, seed=seed) for test, seed in runs]
+        for result in results:
+            publish(result)
+        return results
 
     results = []
     for test, seed in runs:
         result = simulate(bench, test, seed, simulator, processes, timeout)
         results.append(result)
+        publish(result)
         coverage = "" if result.coverage is None else f", coverage {result.coverage:.1f}%"
         problem = f", {result.message}" if result.message else ""
         show(f"{bench.name}: {test} seed {seed}: {result.verdict}{coverage}{problem}")
@@ -146,6 +155,10 @@ def session(args, jobs: int):
 
 def run(args) -> int:
     benches = [Testbench(folder) for folder in args.folders]
+    if args.list_tests:
+        for bench in benches:
+            print("\n".join(bench.tests()))
+        return 0
     if len({b.folder for b in benches}) != len(benches):
         raise simulators.SetupError("the same testbench is listed twice")
     plans = [(bench, bench.tests(args.test)) for bench in benches]
@@ -153,13 +166,15 @@ def run(args) -> int:
         if not tests:
             raise simulators.SetupError(f"{bench.name} has no tests")
     seeds = list(range(args.seed, args.seed + args.seeds))
+    if args.events:
+        event("plan", sum(len(tests) for _, tests in plans) * len(seeds))
     started, clock = time.strftime("%Y-%m-%d %H:%M"), time.monotonic()
     try:
         with session(args, args.jobs) as (simulator, processes, pool):
             # Tests of one testbench share its build folder, so only whole
             # testbenches run side by side.
             futures = [pool.submit(run_testbench, bench, tests, seeds, simulator, processes,
-                                   args.timeout, show) for bench, tests in plans]
+                                   args.timeout, show, args.events) for bench, tests in plans]
             results = [result for future in futures for result in future.result()]
     except KeyboardInterrupt:
         print("stopped", file=sys.stderr)
@@ -169,6 +184,9 @@ def run(args) -> int:
             "seconds": round(time.monotonic() - clock, 1)}
     page = report.write(results, info, args.output.resolve())
     print(f"\n{report.totals(results)}\nReport: {page}")
+    if args.events:
+        event("summary", report.totals(results))
+        event("report", page)
     return exit_code(results)
 
 
@@ -192,6 +210,8 @@ def add_simulator_arguments(parser: argparse.ArgumentParser) -> None:
     parser.add_argument("--simulator", choices=["auto", *simulators.SIMULATORS], default="auto")
     parser.add_argument("--vivado", metavar="FOLDER", help="Vivado's folder, if it is not found")
     parser.add_argument("--uvm", metavar="FOLDER", help="UVM source, for Verilator")
+    parser.add_argument("--events", action="store_true",
+                        help="also print the results as lines that the GUI reads")
 
 
 def add_arguments(parser: argparse.ArgumentParser) -> None:
@@ -199,6 +219,8 @@ def add_arguments(parser: argparse.ArgumentParser) -> None:
                         help="generated testbench folders, or the design folders above them")
     parser.add_argument("-j", "--jobs", type=positive, default=1, metavar="N",
                         help="testbenches to run at the same time (default: 1)")
+    parser.add_argument("--list-tests", action="store_true",
+                        help="only print the names of the tests")
     add_simulator_arguments(parser)
 
 

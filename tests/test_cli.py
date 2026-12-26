@@ -3,6 +3,7 @@ from pathlib import Path
 import pytest
 
 from uvmgen.cli import main
+from uvmgen.inject import read_no_effect
 
 EXAMPLES = Path(__file__).parent.parent / "examples"
 RTL = "module m #(parameter int N = 4) (input logic clk, input logic [N-1:0] a); endmodule"
@@ -110,3 +111,45 @@ def test_warns_when_the_reset_style_changed(dut, tmp_path, capsys):
     dut.write_text(rtl.format(""))
     assert main(["check", str(config)]) == 0
     assert "looks like synchronous, active low" in capsys.readouterr().err
+
+
+def test_show_and_set(tmp_path, capsys):
+    rtl = tmp_path / "m.sv"
+    rtl.write_text("module m #(parameter int N = 4, localparam int L = 2*N) (input logic clk, "
+                   "input logic rst, input logic [L-1:0] a [2], output logic y); endmodule")
+    config = tmp_path / "m.yaml"
+    main(["parse", str(rtl), "-o", str(config)])
+    assert main(["set", str(config), "--clock", "none", "--period", "2.5", "--reset-active",
+                 "low", "--reset-async", "true", "--param", "N = 1 << 3"]) == 0
+    capsys.readouterr()
+    assert main(["show", str(config)]) == 0
+    assert capsys.readouterr().out.splitlines() == [
+        "module\tm", "file\tm.sv", "clock\t\t2.5", "reset\trst\tlow\ttrue",
+        "parameter\tN\tint\t1 << 3\tfalse", "parameter\tL\tint\t2*N\ttrue",
+        "port\tclk\tinput\tlogic\t", "port\trst\tinput\tlogic\t",
+        "port\ta\tinput\tlogic [L-1:0]\t[2]", "port\ty\toutput\tlogic\t"]
+    assert main(["set", str(config), "--period", "10"]) == 0
+    assert "period_ns: 10\n" in config.read_text()
+
+
+@pytest.mark.parametrize("options", [
+    ["--clock", "a"], ["--clock", "nothing"], ["--period", "0"], ["--param", "X=1"],
+    ["--param", "N"], ["--param", "N="]])
+def test_set_refuses_settings_that_do_not_fit(dut, tmp_path, options):
+    config = tmp_path / "m.yaml"
+    main(["parse", str(dut), "-o", str(config)])
+    main(["set", str(config), "--reset", "a"])
+    before = config.read_text()
+    assert main(["set", str(config), *options]) == 1
+    assert config.read_text() == before
+
+
+def test_mark(tmp_path, capsys):
+    config = tmp_path / "m.yaml"
+    config.write_text("")
+    marks = tmp_path / "m.no_effect.yaml"
+    marks.write_text('- {bug: "1", reason: first}')          # no new line at the end
+    assert main(["mark", str(config), "12e4", "--reason", 'says "so": yes']) == 0
+    assert read_no_effect(marks) == {"1": "first", "12e4": 'says "so": yes'}
+    assert main(["mark", str(config), "12e4", "--reason", "again"]) == 1
+    assert main(["mark", str(config), "2", "--reason", " "]) == 1
