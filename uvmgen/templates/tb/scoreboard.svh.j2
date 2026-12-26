@@ -88,7 +88,7 @@ class << module >>_scoreboard extends uvm_subscriber #(<< module >>_seq_item);
     endfunction
 <% endif %>
 
-    // X bits in an expected value match anything.
+    // An expected value that is still X means that the model has none.
     virtual function void check_outputs(<< module >>_seq_item t);
 <% for p in outputs %>
 <% set field = p.name ~ p.index %>
@@ -97,7 +97,7 @@ class << module >>_scoreboard extends uvm_subscriber #(<< module >>_seq_item);
 <% endif %>
         if (expected.<< field >> !== 'x) begin
             checked["<< p.name >>"] = 1'b1;
-            if ((t.<< field >> ==? expected.<< field >>) !== 1'b1)
+            if (t.<< field >> !== expected.<< field >>)
                 `uvm_error("SCB", $sformatf("<< p.name >>: expected 0x%0h, got 0x%0h",
                                             expected.<< field >>, t.<< field >>))
         end
