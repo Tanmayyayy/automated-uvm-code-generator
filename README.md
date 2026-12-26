@@ -2,8 +2,8 @@
 
 A tool that reads a SystemVerilog module and generates a UVM testbench for it.
 
-Status: early development. The parser and the testbench templates work. Automated
-simulation runs are next.
+Status: in development. The parser, the testbench templates and the automatic
+simulation runs work. Bug injection is next.
 
 ## Install
 
@@ -72,6 +72,47 @@ expected.full = (model_q.size() == DEPTH);
 // uvmgen user end
 ```
 
+## Run the tests and get a report
+
+```
+uvmgen run examples/sync_fifo examples/alu
+```
+
+This compiles each testbench once, runs all its tests, and writes `report.html`
+and `results.json` to `uvm_report`. For each test the report has the verdict, the
+functional coverage, the first error and a link to the log.
+
+| Option | Meaning |
+|---|---|
+| `--test smoke` | Run only this test. Can be repeated |
+| `--seeds 5` | Run each test with 5 random seeds |
+| `--jobs 4` | Run 4 testbenches at the same time |
+| `--simulator verilator` | Choose the simulator. By default it uses Vivado if it finds it |
+
+| Verdict | Meaning | Exit code |
+|---|---|---|
+| `PASSED` | No errors, and every output was checked | 0 |
+| `INCOMPLETE` | An output has no expected value yet | 3 |
+| `FAILED` | The scoreboard or an assertion found an error | 1 |
+| `ERROR`, `TIMEOUT` | It did not compile, crashed, or took too long | 1 |
+
+**Vivado** is found in its usual folder, or with `--vivado FOLDER`. On Windows,
+`run_tests.bat` does the same as `uvmgen run` and needs no installed packages:
+
+```
+run_tests.bat examples\sync_fifo examples\alu
+```
+
+**Verilator** needs version 5.055 or a similar recent one, and the UVM source:
+
+```
+git clone https://github.com/accellera-official/uvm-core
+uvmgen run examples/alu --simulator verilator --uvm uvm-core
+```
+
+Verilator has no X values, so it can't report `INCOMPLETE`. A testbench without a
+model usually fails there instead.
+
 ## When the RTL changes
 
 ```
@@ -94,19 +135,13 @@ your edits.
 | `examples/sync_fifo` | One clock, a reset and parameters. `tb` is the hand-written reference, `uvm` is generated, with a queue as the model |
 | `examples/alu` | Combinational, with an enum from a package as an input |
 
-To run one, call Vivado's `settings64.bat`, then for example:
-
-```
-examples\sync_fifo\uvm\sim\run.bat sync_fifo_random_test
-```
-
 The hand-written FIFO testbench was run in Vivado 2024.1. It passes on the FIFO
 with depths 16 and 5, reaches 100% functional coverage with the random test, and
 catches four bugs that were added to the FIFO on purpose.
 
-The generated testbenches were run in Verilator 5.055 with the UVM library. They
-pass on the correct designs, and catch four bugs in the FIFO and three in the
-ALU. One FIFO bug, a write to a full FIFO, is caught only by the hand-written
+The generated testbenches were run in Vivado 2024.1 and Verilator 5.055. They pass
+on the correct designs, and catch four bugs in the FIFO and three in the ALU. One
+FIFO bug, a write to a full FIFO, is caught reliably only by the hand-written
 `sync_fifo_balance_test`: the generated random test rarely fills the FIFO.
 
 ## Tests
@@ -122,6 +157,6 @@ ALU. One FIFO bug, a write to a full FIFO, is caught only by the hand-written
    (done)
 3. Templates that generate the testbench and keep hand-written edits when it is
    generated again (done)
-4. Automated Vivado simulation runs with a report
+4. Automated simulation runs with a report (done)
 5. Bug injection to measure how well a testbench catches design errors
 6. Tcl/Tk GUI
