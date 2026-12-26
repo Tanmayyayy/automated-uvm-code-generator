@@ -104,6 +104,11 @@ The hand-written FIFO testbench was run in Vivado 2024.1. It passes on the FIFO
 with depths 16 and 5, reaches 100% functional coverage with the random test, and
 catches four bugs that were added to the FIFO on purpose.
 
+The generated testbenches were run in Verilator 5.055 with the UVM library. They
+pass on the correct designs, and catch four bugs in the FIFO and three in the
+ALU. One FIFO bug, a write to a full FIFO, is caught only by the hand-written
+`sync_fifo_balance_test`: the generated random test rarely fills the FIFO.
+
 ## Tests
 
 ```
