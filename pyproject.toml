@@ -24,7 +24,7 @@ uvmgen = "uvmgen.cli:main"
 packages = ["uvmgen"]
 
 [tool.setuptools.package-data]
-uvmgen = ["templates/*/*.j2"]
+uvmgen = ["templates/*/*.j2", "gui.tcl"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

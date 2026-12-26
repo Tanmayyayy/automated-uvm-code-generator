@@ -7,6 +7,7 @@ from dataclasses import replace
 from pathlib import Path
 
 from uvmgen import config as cfg
+from uvmgen import gui
 from uvmgen import inject as injector
 from uvmgen import run as runner
 from uvmgen import score as scorer
@@ -290,6 +291,10 @@ def main(argv: list[str] | None = None) -> int:
     p = commands.add_parser("score", help="count how many injected bugs the tests catch")
     scorer.add_arguments(p)
     p.set_defaults(run=scorer.run)
+
+    p = commands.add_parser("gui", help="open the graphical interface")
+    gui.add_arguments(p)
+    p.set_defaults(run=gui.run)
 
     args = parser.parse_args(argv)
     try:

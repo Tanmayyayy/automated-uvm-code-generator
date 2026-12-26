@@ -25,5 +25,6 @@ echo folder that holds your Vivado versions.
 exit /b 2
 
 :run
-%PY% -m uvmgen.run %*
+if not defined UVMGEN_MODULE set "UVMGEN_MODULE=uvmgen.run"
+%PY% -m %UVMGEN_MODULE% %*
 exit /b %errorlevel%
