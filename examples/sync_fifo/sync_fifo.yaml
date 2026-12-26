@@ -1,0 +1,37 @@
+# Testbench settings for sync_fifo.
+# Check the clock and the reset first: the RTL does not name them, so
+# they are guesses. Bit counts in comments use the default parameters.
+
+module: sync_fifo
+
+# Source files in compile order, relative to this file.
+files:
+  - "rtl/sync_fifo.sv"
+
+# Packages that the port types need.
+imports: []
+
+# With port: null the testbench makes its own clock for timing only.
+clock:
+  port: clk  # the RTL uses posedge clk
+  period_ns: 10
+
+reset:
+  port: rst_n  # the RTL uses negedge rst_n
+  active: low
+
+# Change a value to test the module with other settings.
+parameters:
+  - {name: DATA_WIDTH, type: int, value: 8}
+  - {name: DEPTH, type: int, value: 16}
+
+ports:
+  - {name: clk, direction: input, type: logic}
+  - {name: rst_n, direction: input, type: logic}
+  - {name: wr_en, direction: input, type: logic}
+  - {name: wr_data, direction: input, type: "logic [DATA_WIDTH-1:0]"}  # 8 bits
+  - {name: rd_en, direction: input, type: logic}
+  - {name: rd_data, direction: output, type: "logic [DATA_WIDTH-1:0]"}  # 8 bits
+  - {name: full, direction: output, type: logic}
+  - {name: empty, direction: output, type: logic}
+  - {name: count, direction: output, type: "logic [$clog2(DEPTH+1)-1:0]"}  # 5 bits

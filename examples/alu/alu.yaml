@@ -1,0 +1,36 @@
+# Testbench settings for alu.
+# Check the clock and the reset first: the RTL does not name them, so
+# they are guesses. Bit counts in comments use the default parameters.
+
+module: alu
+
+# Source files in compile order, relative to this file.
+files:
+  - "rtl/alu_pkg.sv"
+  - "rtl/alu.sv"
+
+# Packages that the port types need.
+imports:
+  - "alu_pkg::*"
+
+# With port: null the testbench makes its own clock for timing only.
+clock:
+  port: null
+  period_ns: 10
+
+reset:
+  port: null
+  active: low
+
+# Change a value to test the module with other settings.
+parameters:
+  - {name: WIDTH, type: int, value: 32}
+
+ports:
+  - {name: op, direction: input, type: alu_op_t}  # 3 bits
+  - {name: a, direction: input, type: "logic [WIDTH-1:0]"}  # 32 bits
+  - {name: b, direction: input, type: "logic [WIDTH-1:0]"}  # 32 bits
+  - {name: result, direction: output, type: "logic [WIDTH-1:0]"}  # 32 bits
+  - {name: zero, direction: output, type: logic}
+  - {name: carry, direction: output, type: logic}
+  - {name: overflow, direction: output, type: logic}
