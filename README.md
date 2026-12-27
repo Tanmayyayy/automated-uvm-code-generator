@@ -137,7 +137,9 @@ functional coverage, the first error and a link to the log.
 run_tests.bat examples\sync_fifo\uvm examples\alu\uvm
 ```
 
-**Verilator** needs version 5.055 or a similar recent one, and the UVM source:
+**Verilator** needs version 5.055 or a similar recent one, the solver `z3` for random
+values with constraints, and the UVM source. Both programs are in the
+[OSS CAD Suite](https://github.com/YosysHQ/oss-cad-suite-build):
 
 ```
 git clone https://github.com/accellera-official/uvm-core

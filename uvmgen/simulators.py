@@ -12,6 +12,7 @@ import re
 import shutil
 import signal
 import subprocess
+import sys
 import tempfile
 import threading
 import time
@@ -170,6 +171,9 @@ class Verilator:
         self.uvm = next((f.resolve() for f in folders if (f / "uvm_pkg.sv").is_file()), None)
         if not self.uvm:
             raise SetupError(f"there is no uvm_pkg.sv in {folder}")
+        if not (shutil.which("z3") or os.environ.get("VERILATOR_SOLVER")):
+            print("warning: z3 was not found on the path. Verilator needs it for random "
+                  "values with constraints", file=sys.stderr)
         self.version = subprocess.run(["verilator", "--version"], stdout=subprocess.PIPE,
                                       universal_newlines=True).stdout.split()[1]
         # make can't handle spaces, so the build goes to a temporary folder.

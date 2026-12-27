@@ -202,3 +202,17 @@ def test_stopping_the_tool_stops_the_simulator(bench, tools, tmp_path):
     assert tool.wait(2) == 130
     time.sleep(3.2)
     assert not (tmp_path / "survived").exists()
+
+
+@posix
+@pytest.mark.parametrize("solver", [True, False])
+def test_verilator_without_a_solver_gives_a_warning(tmp_path, monkeypatch, capsys, solver):
+    names = ["verilator", "z3"] if solver else ["verilator"]
+    for name in names:
+        (tmp_path / name).write_text("#!/bin/sh\necho Verilator 5.055\n")
+        (tmp_path / name).chmod(0o755)
+    (tmp_path / "uvm_pkg.sv").write_text("")
+    monkeypatch.setenv("PATH", str(tmp_path) + os.pathsep + "/bin" if solver else str(tmp_path))
+    monkeypatch.delenv("VERILATOR_SOLVER", raising=False)
+    simulators.Verilator(str(tmp_path)).clean()
+    assert ("z3" in capsys.readouterr().err) is not solver
