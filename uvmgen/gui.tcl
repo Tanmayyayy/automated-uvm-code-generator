@@ -20,6 +20,7 @@ array set option {seed 1 seeds 1 jobs 1 every 0 sample "" force 0}
 array set setting {simulator auto vivado "" uvm "" last ""}
 array set job {channel "" stopped 0}
 set values [dict create]            ;# parameters that can be changed
+set packages 1                      ;# this Python can read RTL and configs
 set dirty 0                         ;# the form has changes that are not saved
 set loading 0
 set logs [dict create]              ;# table row -> log file
@@ -206,6 +207,13 @@ proc open_config {path} {
     set setting(last) $path
     save_settings
     set ::shown ""
+    if {!$::packages} {
+        say "Opened $path. Its settings can't be shown without the packages."
+        set ::status "The tests can be run. The other steps need the packages."
+        refresh_files
+        list_tests
+        return
+    }
     start "Reading the config" [list show $path] config_read
     # `show` prints plain lines, so take them before they reach the log.
     if {$::job(channel) ne ""} {
@@ -225,7 +233,6 @@ proc config_read {code} {
     global shown design form values dirty loading
     if {$code != 0} {
         foreach line $shown {say $line error}
-        check_packages
         refresh_files
         list_tests
         return
@@ -283,12 +290,17 @@ proc name_or_none {name} {
 
 # Tell somebody without the packages what still works.
 proc check_packages {} {
-    global python
-    if {[catch {exec $python -c "import pyslang, yaml, jinja2" 2>@1}]} {
-        pack .packages -after .top -fill x -padx 8 -pady {0 6}
-    } else {
+    global python packages
+    set packages [expr {![catch {exec $python -c "import pyslang, yaml, jinja2" 2>@1}]}]
+    if {$packages} {
         pack forget .packages
+        place forget .tabs.config.missing
+    } else {
+        pack .packages -after .top -fill x -padx 8 -pady {0 6}
+        place .tabs.config.missing -relwidth 1 -relheight 1
+        raise .tabs.config.missing
     }
+    update_buttons
 }
 
 proc install_packages {} {
@@ -464,8 +476,6 @@ proc created {path code} {
         set ::dirty 0
         .tabs select .tabs.config
         open_config $path
-    } else {
-        check_packages
     }
 }
 
@@ -744,7 +754,7 @@ proc enable {condition args} {
 
 # The only place that decides which buttons can be used.
 proc update_buttons {} {
-    global job design dirty reports
+    global job design dirty reports packages
     set idle [expr {$job(channel) eq ""}]
     set have [expr {$idle && $design(config) ne ""}]
     set read [expr {$have && $design(module) ne ""}]
@@ -753,7 +763,8 @@ proc update_buttons {} {
     set bug [.tabs.bugs.results.table selection]
 
     enable [expr {!$idle && !$job(stopped)}] .top.stop
-    enable $idle .top.new .top.open .packages.install
+    enable $idle .top.open .packages.install
+    enable [expr {$idle && $packages}] .top.new
     enable $read .tabs.config.buttons.check .tabs.config.buttons.update \
         .tabs.testbench.buttons.generate
     enable [expr {$design(config) ne ""}] .tabs.config.buttons.edit
@@ -825,6 +836,11 @@ proc build_config_tab {tab} {
     raise $tab.parameters
     raise $tab.ports
     bind $tab.parameters.table <<TreeviewSelect>> select_parameter
+
+    # Covers the tab while there is nothing to show in it.
+    ttk::label $tab.missing -anchor center -justify center -text \
+        "The settings can't be shown, because this Python lacks some packages.\n\
+         Use \"Install them\" above, or go on with the tabs Tests and Injected bugs."
 }
 
 proc build_testbench_tab {tab} {

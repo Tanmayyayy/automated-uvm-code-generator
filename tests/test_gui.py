@@ -221,17 +221,40 @@ def test_without_the_packages(window, design, tmp_path):
     bare.write_text(f'#!/bin/bash\nexec "{sys.executable}" -S "$@"\n')
     bare.chmod(0o755)
     window("""
-        check {[winfo ismapped .packages]}
+        check {[winfo ismapped .packages] && [winfo ismapped .tabs.config.missing]}
+        check {[string match "*without the packages*" [.bottom.log get 1.0 end]]}
+        check {![string match "*Traceback*" [.bottom.log get 1.0 end]]}
+        check {[.top.new instate disabled]}
         check {[.tabs.testbench.buttons.generate instate disabled]}
         check {![.tabs.tests.options.run instate disabled]}
         check {[.tabs.tests.options.tests size] == 3}
-        """, design / "m.yaml", bare)
+        # As if they were installed now.
+        set python {%s}
+        check_packages
+        open_config $design(config)
+        idle
+        check {![winfo ismapped .packages] && ![winfo ismapped .tabs.config.missing]}
+        check {$design(module) eq "m"}
+        """ % sys.executable, design / "m.yaml", bare)
 
 
 @needs_display
 def test_remembers_the_last_design(window, design):
     window(CREATE % (design / "rtl/m.sv") + "set setting(uvm) {/some where}\nsave_settings")
     window('check {$design(module) eq "m" && $setting(uvm) eq "/some where"}')
+
+
+def test_an_empty_alias_is_not_used(tmp_path, monkeypatch):
+    """Python from the Microsoft Store, whose sys.executable Tcl can't start."""
+    alias, store = tmp_path / "python.exe", tmp_path / "Program Files"
+    alias.write_bytes(b"")
+    monkeypatch.setattr(gui.sys, "executable", str(alias))
+    monkeypatch.setattr(gui.sys, "base_prefix", str(store))
+    assert gui.python_program() == str(alias)           # an empty file means nothing here
+    monkeypatch.setattr(gui, "WINDOWS", True)
+    assert gui.python_program() == os.path.join(str(store), "python.exe")
+    alias.write_bytes(b"MZ")
+    assert gui.python_program() == str(alias)
 
 
 def test_the_launcher_needs_no_packages():
