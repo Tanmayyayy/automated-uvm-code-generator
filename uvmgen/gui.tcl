@@ -14,7 +14,7 @@ set env(PYTHONUTF8) 1
 set windows [expr {$tcl_platform(platform) eq "windows"}]
 
 # What the window shows. Every widget that edits one of these is linked to it.
-array set design {config "" module "" files "" outputs ""}
+array set design {config "" module ""}
 array set form {clock none period 10 reset none active low async false value ""}
 array set option {seed 1 seeds 1 jobs 1 every 0 sample "" force 0}
 array set setting {simulator auto vivado "" uvm "" last ""}
@@ -203,7 +203,7 @@ proc open_config {path} {
         set ::bug_summary ""
         .tabs.tests.options.tests delete 0 end
     }
-    array set design [list config $path module "" files "" outputs ""]
+    array set design [list config $path module ""]
     set setting(last) $path
     save_settings
     set ::shown ""
@@ -248,7 +248,6 @@ proc config_read {code} {
         set fields [lassign [split $line \t] kind]
         switch $kind {
             module { set design(module) [lindex $fields 0] }
-            file { lappend design(files) [lindex $fields 0] }
             clock {
                 set form(clock) [name_or_none [lindex $fields 0]]
                 set form(period) [lindex $fields 1]
@@ -265,11 +264,7 @@ proc config_read {code} {
             }
             port {
                 lassign $fields name direction type dims
-                if {$direction eq "input"} {
-                    lappend inputs $name
-                } else {
-                    lappend design(outputs) $name
-                }
+                if {$direction eq "input"} {lappend inputs $name}
                 $ports insert {} end -tags $direction \
                     -values [list $name $direction [string trim "$type $dims"]]
             }

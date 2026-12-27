@@ -9,12 +9,20 @@ measure how well the tests catch them, and has a GUI for all of this.
 
 ## Install
 
-Needs Python 3.10 or later.
+Needs Python 3.10 or later, and Vivado or Verilator to run the tests.
+
+On Linux:
 
 ```
-python -m venv .venv
-.venv/bin/pip install -e ".[dev]"      # Windows: .venv\Scripts\pip
+git clone https://github.com/Tanmayyayy/automated-uvm-code-generator.git
+cd automated-uvm-code-generator
+python3 -m venv .venv
+source .venv/bin/activate
+pip install -e ".[dev]"
 ```
+
+On Windows, use `py -m venv .venv` and `.venv\Scripts\activate` instead. To only run
+testbenches that already exist, nothing has to be installed: see `run_tests.bat` below.
 
 ## Use the GUI
 
@@ -31,8 +39,8 @@ the GUI runs, so each step can be repeated in a terminal.
 
 The GUI is a Tcl/Tk script, `uvmgen/gui.tcl`, and needs this:
 
-- **Windows:** start `gui.bat`. Python from python.org includes Tcl/Tk. Running and
-  scoring need nothing else. For the other steps, the window offers to install the
+- **Windows:** start `gui.bat`. Python from python.org or the Microsoft Store includes
+  Tcl/Tk. Running and scoring need nothing else. For the other steps, the window offers to install the
   three Python packages if they are missing, which needs Python 3.10 or later.
 - **Linux:** `sudo apt install tk`, or the same package of another distribution.
 
@@ -44,7 +52,8 @@ The rest of this page shows the same steps as commands.
 uvmgen parse examples/sync_fifo/rtl/sync_fifo.sv -o sync_fifo.yaml
 ```
 
-This writes a config file with the module's parameters, ports, clock and reset:
+The config file can have any place. The later steps put their folders next to it. This
+writes a config file with the module's parameters, ports, clock and reset:
 
 ```yaml
 clock:
@@ -132,7 +141,7 @@ run_tests.bat examples\sync_fifo\uvm examples\alu\uvm
 
 ```
 git clone https://github.com/accellera-official/uvm-core
-uvmgen run examples/alu --simulator verilator --uvm uvm-core
+uvmgen run examples/alu/uvm --simulator verilator --uvm uvm-core
 ```
 
 Verilator has no X values, so it can't report `INCOMPLETE`. A testbench without a
@@ -248,18 +257,16 @@ only because its traffic happens to fill the FIFO. The smoke tests alone catch 3
 ## Tests
 
 ```
-.venv/bin/pytest
+pytest
 ```
 
 The tests that open the GUI need a display, and are skipped without one.
 
-## Plan
+## Limits
 
-1. Reference UVM testbench for a synchronous FIFO (done)
-2. Python parser that reads a module's ports and parameters, plus a config file
-   (done)
-3. Templates that generate the testbench and keep hand-written edits when it is
-   generated again (done)
-4. Automated simulation runs with a report (done)
-5. Bug injection to measure how well a testbench catches design errors (done)
-6. Tcl/Tk GUI (done)
+- One clock and one reset per design. No `inout` ports, interface ports or parameters
+  without a default value.
+- The model, the corner-case sequences and extra assertions are written by hand. A port
+  list doesn't contain them.
+- Bug injection doesn't change functions, packages, port connections or macros.
+- The coverage of several tests is not merged.
